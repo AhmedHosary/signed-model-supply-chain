@@ -1,0 +1,6 @@
+keys/
+registry/
+data/
+__pycache__/
+.venv/
+*.key

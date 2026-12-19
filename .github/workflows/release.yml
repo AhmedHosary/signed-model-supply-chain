@@ -1,0 +1,49 @@
+name: release model (keyless signing)
+
+# Manual only. Signs with Sigstore using this workflow's GitHub OIDC identity,
+# so no signing key exists anywhere. NOTE: Sigstore records every signature in
+# its public transparency log (Rekor), including this repository and workflow
+# name. Run it only for releases you are happy to make public.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: model version
+        required: true
+        default: "1.2.0"
+
+permissions:
+  contents: read
+  id-token: write   # GitHub OIDC token for Sigstore
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Train and record
+        run: |
+          python -m msc.cli dataset --out data/urls.csv
+          python -m msc.cli dataset --out data/eval.csv --seed 99
+          python -m msc.cli build --dataset data/urls.csv --eval data/eval.csv --version "${{ inputs.version }}" \
+            --builder "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --commit "${{ github.sha }}" --out registry
+      - name: Sign keyless and verify against this workflow's identity
+        run: |
+          python - <<'PY'
+          import model_signing
+          d = "registry/phishing-url-classifier-${{ inputs.version }}"
+          model_signing.signing.Config().use_sigstore_signer(use_ambient_credentials=True).sign(d, d + ".sigstore.json")
+          ident = "${{ github.server_url }}/${{ github.workflow_ref }}"
+          model_signing.verifying.Config().use_sigstore_verifier(
+              identity=ident, oidc_issuer="https://token.actions.githubusercontent.com").verify(d, d + ".sigstore.json")
+          print("verified keyless signature for", ident)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-release
+          path: registry/

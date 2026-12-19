@@ -1,0 +1,10 @@
+# Load-time policy: what a model must prove before it may serve a request.
+trusted_signers:
+  release: keys/release.pub          # public key of the release pipeline
+allowed_extensions: [.safetensors, .json, .onnx, .txt]
+forbidden_extensions: [.pkl, .pickle, .pt, .pth, .bin, .ckpt, .joblib, .npy]
+allowed_licenses: [Apache-2.0, MIT]
+min_versions:
+  phishing-url-classifier: "1.1.0"
+# Datasets that passed review. A model trained on anything else is refused.
+approved_datasets: []   # filled by `msc approve-dataset`
